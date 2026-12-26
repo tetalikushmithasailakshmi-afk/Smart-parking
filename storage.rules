@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// Location cover images. Only authenticated administrators may upload,
+// replace or delete; anyone signed in may read/download.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) &&
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isAllowedImage() {
+      return request.resource.contentType.matches('image/(jpeg|png|webp)')
+        && request.resource.size < 5 * 1024 * 1024;
+    }
+
+    match /parkingLocations/{locationId}/cover/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() && isAllowedImage();
+      allow delete: if isAdmin();
+    }
+
+    // Everything else is denied by default.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

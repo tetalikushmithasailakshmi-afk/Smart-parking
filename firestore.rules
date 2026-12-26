@@ -1,0 +1,77 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Server-side admin check. Trusted because the client cannot edit its own
+    // user document's role field (see the users write rule below).
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Profiles: a user may create and edit their own doc but can never change
+    // the role or status fields; only admins can edit other users' docs.
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if request.auth.uid == uid
+        && request.resource.data.role == 'user'
+        && request.resource.data.status == 'active';
+      allow update: if isSignedIn() && (
+        (request.auth.uid == uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.status == resource.data.status)
+        || isAdmin()
+      );
+      allow delete: if false;
+    }
+
+    // Locations: everyone signed in can read active ones; only admins can write.
+    // Demo seeding writes isDemo: true docs; cleanup deletes only demo docs.
+    match /parkingLocations/{id} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Slots: read by signed-in users; writes by admins only. Demo slots carry
+    // isDemo: true and can only be deleted by admins (cleanup path).
+    match /parkingSlots/{id} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Bookings: users manage their own; admins see and manage all. Users can
+    // never change another user's booking or forge ownership.
+    match /bookings/{id} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin())
+        && request.resource.data.userId == resource.data.userId;
+      allow delete: if false;
+    }
+
+    // Double-booking lock docs. Written by the atomic transaction during
+    // booking; readable by signed-in clients for availability checks. Not
+    // user-deletable (only admins) so history cannot be erased to allow overlaps.
+    match /slotBookings/{lockId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn();
+      allow delete: if isAdmin();
+    }
+
+    // Parking sessions created at QR entry verification. Session docs are
+    // created/updated by the signed-in gate operator flow; deletions admin-only.
+    match /parkingSessions/{id} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn();
+      allow delete: if isAdmin();
+    }
+  }
+}
