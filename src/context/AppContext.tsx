@@ -3,12 +3,14 @@ import { mockBookings, mockLocations, mockSessions, mockSlots, mockUser, mockUse
 import { isFirebaseConfigured } from '@/lib/firebase';
 import { subscribeBookings, setBookingStatus, setUserStatus, confirmBookingAtomic, subscribeSessions } from '@/services/bookingService';
 import { markSlotOccupied, markSlotReserved, releaseSlotIfFree, slotIndex, subscribeLocations, subscribeSlots, subscribeUsersOnce } from '@/services/parkingService';
-import type { Booking, ParkingLocation, ParkingSession, ParkingSlot, User } from '@/types';
+import { subscribeAllParkingReviews } from '@/services/parkingReviewService';
+import type { Booking, ParkingLocation, ParkingReview, ParkingSession, ParkingSlot, User } from '@/types';
 import { useAuth } from '@/context/AuthContext';
 
 interface AppState {
   user: User;
   locations: ParkingLocation[];
+  reviews: ParkingReview[];
   slots: ParkingSlot[];
   bookings: Booking[];
   sessions: ParkingSession[];
@@ -37,6 +39,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     status: 'active',
   } : mockUser, [profile]);
   const [locations, setLocations] = useState<ParkingLocation[]>(isFirebaseConfigured ? [] : mockLocations);
+  const [reviews, setReviews] = useState<ParkingReview[]>([]);
   const [slots, setSlots] = useState<ParkingSlot[]>(isFirebaseConfigured ? [] : mockSlots);
   const [bookings, setBookings] = useState<Booking[]>(isFirebaseConfigured ? [] : mockBookings);
   const [sessions, setSessions] = useState<ParkingSession[]>(isFirebaseConfigured ? [] : mockSessions);
@@ -44,27 +47,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Live Firestore data when configured; sample data otherwise.
   useEffect(() => {
-    if (!isFirebaseConfigured) return;
+    if (!isFirebaseConfigured) return subscribeAllParkingReviews(setReviews);
     if (!profile) {
       setLocations([]);
       setSlots([]);
       setBookings([]);
       setSessions([]);
       setUsers([]);
+      setReviews([]);
       return;
     }
     const a = subscribeBookings(profile.uid, profile.role === 'admin', setBookings);
     const b = subscribeSlots(setSlots);
     const c = subscribeLocations(setLocations);
     const d = subscribeSessions(setSessions);
+    const e = subscribeAllParkingReviews(setReviews);
     if (profile.role === 'admin') subscribeUsersOnce(setUsers);
     else setUsers([]);
-    return () => { a(); b(); c(); d(); };
-  }, [profile?.uid, profile?.role]);
+    return () => { a(); b(); c(); d(); e(); };
+  }, [profile]);
 
   const value = useMemo<AppState>(() => ({
     user,
     locations,
+    reviews,
     slots,
     bookings,
     sessions,
@@ -154,7 +160,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (slot) markSlotOccupied(booking.locationId, booking.slotCode, slotIndex(slot));
       return { ok: true, message: `Entry granted for ${booking.userName} at slot ${booking.slotCode}, ${booking.locationName}.` };
     },
-  }), [user, locations, slots, bookings, sessions, users]);
+  }), [user, locations, reviews, slots, bookings, sessions, users]);
 
   // EXPIRED sweep: bookings past their end time (+60 min grace) flip to
   // expired and release their slot — runs on every bookings snapshot and on a

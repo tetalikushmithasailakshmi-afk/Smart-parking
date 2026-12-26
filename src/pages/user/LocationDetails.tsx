@@ -1,10 +1,12 @@
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Clock, MapPin, Star, ShieldCheck, Zap, Accessibility, Plug, Car, ArrowLeft, Square, SquareParking } from 'lucide-react';
+import { Clock, MapPin, Star, ShieldCheck, Zap, Accessibility, Plug, Car, ArrowLeft, SquareParking } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { Badge, Card, EmptyState } from '@/components/ui/UiPrimitives';
 import { Button } from '@/components/ui/Button';
 import { ParkingLayout, ParkingLayoutLegend } from '@/components/parking/ParkingLayout';
 import { SafeImage } from '@/components/ui/SafeImage';
+import { saveParkingReview } from '@/services/parkingReviewService';
 
 const featureIcons: Record<string, React.ReactNode> = {
   'EV Charging': <Plug size={14} />,
@@ -16,7 +18,23 @@ const featureIcons: Record<string, React.ReactNode> = {
 
 export default function LocationDetails() {
   const { id } = useParams<{ id: string }>();
-  const { locations, slots } = useApp();
+  const navigate = useNavigate();
+  const { locations, slots, user, reviews } = useApp();
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState('');
+  const [reviewNotice, setReviewNotice] = useState('');
+  const [savingReview, setSavingReview] = useState(false);
+  const locationReviews = useMemo(() => reviews.filter((review) => review.locationId === id), [reviews, id]);
+  const ownReview = locationReviews.find((review) => review.userId === user.id);
+  const averageRating = locationReviews.length
+    ? locationReviews.reduce((sum, review) => sum + review.rating, 0) / locationReviews.length
+    : 0;
+
+  useEffect(() => {
+    setRating(ownReview?.rating ?? 5);
+    setComment(ownReview?.comment ?? '');
+  }, [ownReview?.id, ownReview?.rating, ownReview?.comment, id]);
+
   const location = locations.find((l) => l.id === id);
 
   if (!location) {
@@ -31,7 +49,21 @@ export default function LocationDetails() {
     disabled: locationSlots.filter((s) => s.status === 'disabled').length,
   };
 
-  const navigate = useNavigate();
+  const submitReview = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!location) return;
+    setSavingReview(true);
+    setReviewNotice('');
+    const result = await saveParkingReview({
+      locationId: location.id,
+      userId: user.id,
+      userName: user.name,
+      rating,
+      comment: comment.trim(),
+    });
+    setSavingReview(false);
+    setReviewNotice(result.message);
+  };
 
   return (
     <>
@@ -47,7 +79,7 @@ export default function LocationDetails() {
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={location.isOpen ? 'green' : 'grey'}>{location.isOpen ? 'Open now' : 'Closed'}</Badge>
               <span className="flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-0.5 text-xs font-semibold text-gray-800">
-                <Star size={12} className="text-amber-500" /> {location.rating}
+                <Star size={12} className="text-amber-500" /> {averageRating ? averageRating.toFixed(1) : location.rating ? location.rating.toFixed(1) : 'New'}
               </span>
             </div>
             <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">{location.name}</h1>
@@ -99,7 +131,7 @@ export default function LocationDetails() {
               </div>
               <div className="flex items-center gap-3">
                 <Star size={18} className="text-gray-400" />
-                <div><dt className="text-xs text-gray-500">Rating</dt><dd className="font-medium text-gray-900">{location.rating} / 5</dd></div>
+                <div><dt className="text-xs text-gray-500">Community rating</dt><dd className="font-medium text-gray-900">{averageRating ? `${averageRating.toFixed(1)} / 5 · ${locationReviews.length} review${locationReviews.length === 1 ? '' : 's'}` : location.rating ? `${location.rating.toFixed(1)} / 5` : 'No ratings yet'}</dd></div>
               </div>
               <div className="flex items-center gap-3">
                 <MapPin size={18} className="text-gray-400" />
@@ -113,6 +145,60 @@ export default function LocationDetails() {
                 </span>
               ))}
             </div>
+          </Card>
+
+          <Card title="Ratings & reviews" subtitle="Share your experience to help other drivers choose.">
+            <form onSubmit={submitReview} className="rounded-xl border border-gray-200 bg-gray-50 p-4 sm:p-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-gray-900">{ownReview ? 'Update your rating' : 'Rate this location'}</p>
+                  <p className="mt-1 text-xs text-gray-500">Your rating is tied to your account; you can edit it later.</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Choose a rating from 1 to 5 stars">
+                  {[1, 2, 3, 4, 5].map((value) => (
+                    <button key={value} type="button" onClick={() => setRating(value)} aria-label={`${value} star${value === 1 ? '' : 's'}`} aria-pressed={rating === value} className="rounded p-1 text-amber-500 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
+                      <Star size={23} className={value <= rating ? 'fill-amber-400' : 'fill-transparent text-gray-300'} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label htmlFor="review-comment" className="sr-only">Optional review</label>
+              <textarea id="review-comment" value={comment} onChange={(event) => setComment(event.target.value)} maxLength={1000} rows={3} placeholder="Add an optional comment about your parking experience…" className="mt-4 w-full resize-y rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-800 outline-none placeholder:text-gray-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" />
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-gray-400">{comment.length}/1000 characters</p>
+                <Button type="submit" size="sm" disabled={savingReview}>{savingReview ? 'Saving…' : ownReview ? 'Update rating' : 'Submit rating'}</Button>
+              </div>
+              {reviewNotice && <p role="status" className={`mt-3 text-sm ${reviewNotice.includes('saved') ? 'text-emerald-700' : 'text-red-600'}`}>{reviewNotice}</p>}
+            </form>
+
+            <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-2xl font-bold tabular-nums text-gray-900">{locationReviews.length ? averageRating.toFixed(1) : '—'} <span className="text-sm font-medium text-gray-400">/ 5</span></p>
+                <p className="text-xs text-gray-500">{locationReviews.length} community review{locationReviews.length === 1 ? '' : 's'}</p>
+              </div>
+              <div className="flex items-center gap-1" aria-label={locationReviews.length ? `${averageRating.toFixed(1)} out of 5 stars` : 'No community ratings yet'}>
+                {[1, 2, 3, 4, 5].map((value) => <Star key={value} size={17} className={value <= Math.round(averageRating) ? 'fill-amber-400 text-amber-400' : 'text-gray-300'} />)}
+              </div>
+            </div>
+
+            {locationReviews.length === 0 ? (
+              <p className="mt-5 rounded-lg border border-dashed border-gray-300 px-4 py-6 text-center text-sm text-gray-500">No community reviews yet. Be the first to rate this location.</p>
+            ) : (
+              <div className="mt-5 divide-y divide-gray-100">
+                {locationReviews.map((review) => (
+                  <article key={review.id} className="py-4 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-gray-900">{review.userName}{review.userId === user.id ? ' (You)' : ''}</p>
+                      <time className="text-xs text-gray-400" dateTime={review.createdAt}>{new Date(review.createdAt).toLocaleDateString()}</time>
+                    </div>
+                    <div className="mt-1 flex items-center gap-1" aria-label={`${review.rating} out of 5 stars`}>
+                      {[1, 2, 3, 4, 5].map((value) => <Star key={value} size={13} className={value <= review.rating ? 'fill-amber-400 text-amber-400' : 'text-gray-300'} />)}
+                    </div>
+                    {review.comment && <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-gray-600">{review.comment}</p>}
+                  </article>
+                ))}
+              </div>
+            )}
           </Card>
         </div>
 

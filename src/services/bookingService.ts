@@ -125,7 +125,7 @@ export async function setBookingStatus(id: string, status: Booking['status']) {
         const windows = (lockSnap.data().windows ?? []) as { start: number; end: number; bookingId: string }[];
         tx.set(lockRef, { windows: windows.filter((w) => w.bookingId !== booking.id) }, { merge: true });
       });
-      await releaseSlotIfFree(booking.locationId, booking.slotCode, 1);
+      await releaseSlotIfFree(booking.locationId, booking.slotCode);
     }
 
     return { ok: true, message: `Booking ${status}.` };
@@ -149,7 +149,7 @@ export async function setUserStatus(uid: string, status: User['status']) {
   }
 }
 
-async function releaseSlotIfFree(locationId: string, slotCode: string, _fallbackIndex: number) {
+async function releaseSlotIfFree(locationId: string, slotCode: string) {
   const { getDocs, collection, query: q, where } = await import('firebase/firestore');
   const activeSnap = await getDocs(q(collection(db!, 'bookings'), where('locationId', '==', locationId), where('slotCode', '==', slotCode), where('status', 'in', ['confirmed', 'active'])));
   if (!activeSnap.empty) return;

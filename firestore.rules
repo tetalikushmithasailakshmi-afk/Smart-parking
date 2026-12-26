@@ -47,6 +47,36 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // A member can maintain one review per location. Reviews are readable by
+    // signed-in users and cannot be attributed to another account.
+    match /parkingReviews/{reviewId} {
+      function validReview() {
+        return request.resource.data.keys().hasOnly([
+            'id', 'locationId', 'userId', 'userName', 'rating', 'comment', 'createdAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'id', 'locationId', 'userId', 'userName', 'rating', 'comment', 'createdAt'
+          ])
+          && request.resource.data.id == reviewId
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.locationId is string
+          && exists(/databases/$(database)/documents/parkingLocations/$(request.resource.data.locationId))
+          && request.resource.data.userName is string
+          && request.resource.data.userName.size() <= 80
+          && request.resource.data.rating is int
+          && request.resource.data.rating >= 1
+          && request.resource.data.rating <= 5
+          && request.resource.data.comment is string
+          && request.resource.data.comment.size() <= 1000
+          && request.resource.data.createdAt is string;
+      }
+
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && validReview();
+      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && validReview();
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
     // Bookings: users manage their own; admins see and manage all. Users can
     // never change another user's booking or forge ownership.
     match /bookings/{id} {

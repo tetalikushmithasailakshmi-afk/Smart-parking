@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Search, Star, ChevronRight } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
@@ -7,16 +7,20 @@ import { Input } from '@/pages/AuthPages';
 import { SafeImage } from '@/components/ui/SafeImage';
 
 export default function FindParking() {
-  const { locations } = useApp();
+  const { locations, reviews } = useApp();
   const [query, setQuery] = useState('');
   const [onlyOpen, setOnlyOpen] = useState(false);
-  const [maxRate, setMaxRate] = useState(10);
+  const [maxRate, setMaxRate] = useState<number | null>(null);
+  const rateLimit = useMemo(
+    () => Math.max(10, Math.ceil(Math.max(0, ...locations.map((location) => location.hourlyRate)) / 10) * 10),
+    [locations]
+  );
 
   const filtered = locations.filter(
     (l) =>
       (l.name + l.address + l.city).toLowerCase().includes(query.toLowerCase()) &&
       (!onlyOpen || l.isOpen) &&
-      l.hourlyRate <= maxRate
+      (maxRate === null || l.hourlyRate <= maxRate)
   );
 
   return (
@@ -24,15 +28,18 @@ export default function FindParking() {
       <PageHeader title="Find Parking" subtitle="Browse parking locations and check live availability." />
 
       <div className="mb-6 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
-          <div className="flex-1">
+        <div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-end">
+          <div className="min-w-0 flex-1">
             <Input label="Search" placeholder="Search by name, address or city…" icon={<Search size={16} />} value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
-          <div className="lg:w-56">
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">Max hourly rate: ₹{maxRate}{maxRate === 10 ? '+' : ''}</label>
-            <input type="range" min={2} max={10} step={0.5} value={maxRate} onChange={(e) => setMaxRate(Number(e.target.value))} className="w-full accent-emerald-600" />
+          <div className="w-full shrink-0 lg:w-56">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label htmlFor="max-rate" className="text-sm font-medium text-gray-700">{maxRate === null ? 'Any hourly rate' : `Up to ₹${maxRate}/hr`}</label>
+              {maxRate !== null && <button type="button" onClick={() => setMaxRate(null)} className="text-xs font-medium text-emerald-700 hover:text-emerald-800">Clear</button>}
+            </div>
+            <input id="max-rate" type="range" min={0} max={rateLimit} step={0.5} value={maxRate ?? rateLimit} onChange={(e) => setMaxRate(Number(e.target.value) >= rateLimit ? null : Number(e.target.value))} className="w-full accent-emerald-600" />
           </div>
-          <div className="lg:w-44">
+          <div className="w-full shrink-0 lg:w-44">
             <label className="mb-1.5 block text-sm font-medium text-gray-700">Availability</label>
             <button
               onClick={() => setOnlyOpen((v) => !v)}
@@ -65,7 +72,7 @@ export default function FindParking() {
                   <Badge tone={loc.isOpen ? 'green' : 'grey'}>{loc.isOpen ? 'Open now' : 'Closed'}</Badge>
                 </div>
                 <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-gray-800 shadow">
-                  <Star size={12} className="text-amber-500" /> {loc.rating}
+                  <Star size={12} className="text-amber-500" /> {ratingFor(loc.id, loc.rating, reviews)}
                 </div>
               </div>
               <div className="p-5">
@@ -94,4 +101,10 @@ export default function FindParking() {
       )}
     </>
   );
+}
+
+function ratingFor(locationId: string, fallback: number, reviews: { locationId: string; rating: number }[]) {
+  const locationReviews = reviews.filter((review) => review.locationId === locationId);
+  if (locationReviews.length === 0) return fallback > 0 ? fallback.toFixed(1) : 'New';
+  return (locationReviews.reduce((sum, review) => sum + review.rating, 0) / locationReviews.length).toFixed(1);
 }

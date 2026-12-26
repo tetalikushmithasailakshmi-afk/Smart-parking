@@ -33,6 +33,16 @@ export interface ParkingLocation {
   isDemo?: boolean;
 }
 
+export interface ParkingReview {
+  id: string;
+  locationId: string;
+  userId: string;
+  userName: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+}
+
 export interface ParkingSlot {
   id: string;
   locationId: string;

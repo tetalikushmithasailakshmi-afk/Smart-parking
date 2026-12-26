@@ -10,7 +10,7 @@ import { randomParkingImage } from '@/data/mockData';
 import type { ParkingLocation } from '@/types';
 
 export function ManageLocations() {
-  const { locations, setLocationActive, deleteLocationAndSlots, slotCounts } = useAdminData();
+  const { locations, reviews, setLocationActive, deleteLocationAndSlots, slotCounts } = useAdminData();
   const [notice, setNotice] = useState('');
 
   const toggle = async (id: string, isOpen: boolean) => {
@@ -33,39 +33,46 @@ export function ManageLocations() {
       />
       {notice && <p className="mb-4 rounded-lg bg-gray-950 px-4 py-2.5 text-xs font-medium text-white">{notice}</p>}
       <Card>
-        <Table head={['Location', 'City', 'Rate', 'Slots (free/total)', 'Rating', 'Status', 'Actions']}>
+        <Table head={['Location', 'City', 'Rate', 'Slots (free/total)', 'Rating & reviews', 'Status', 'Actions']} columnWidths={['28%', '13%', '10%', '16%', '13%', '9%', '11%']} className="min-w-[1040px] table-fixed">
           {locations.map((loc) => {
             const c = slotCounts(loc.id);
+            const locationReviews = reviews.filter((review) => review.locationId === loc.id);
+            const averageRating = locationReviews.length
+              ? locationReviews.reduce((sum, review) => sum + review.rating, 0) / locationReviews.length
+              : loc.rating;
             return (
-              <tr key={loc.id} className="hover:bg-gray-50">
-                <td className="px-4 py-3.5">
-                  <div className="flex items-center gap-3">
-                    <SafeImage src={loc.imageUrl} alt={loc.name} className="h-10 w-14 rounded-lg object-cover" />
-                    <div>
-                      <p className="font-medium text-gray-900">{loc.name}</p>
-                      <p className="flex items-center gap-1 text-xs text-gray-400"><MapPin size={11} /> {loc.address}</p>
+              <tr key={loc.id} className="transition-colors hover:bg-gray-50">
+                <td className="px-4 py-3 align-middle">
+                  <div className="grid min-w-0 grid-cols-[56px_minmax(0,1fr)] items-center gap-3">
+                    <div className="h-10 w-14 overflow-hidden rounded-lg">
+                      <SafeImage src={loc.imageUrl} alt={loc.name} className="h-full w-full object-cover" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="line-clamp-2 font-medium leading-5 text-gray-900">{loc.name}</p>
+                      <p className="mt-0.5 flex min-w-0 items-start gap-1 text-xs leading-4 text-gray-400"><MapPin size={11} className="mt-0.5 shrink-0" /> <span className="line-clamp-2">{loc.address}</span></p>
                     </div>
                   </div>
                 </td>
-                <td className="px-4 py-3.5 text-gray-600">{loc.city}</td>
-                <td className="px-4 py-3.5 font-medium text-gray-900">₹{loc.hourlyRate}/hr</td>
-                <td className="px-4 py-3.5">
+                <td className="px-4 py-3 align-middle text-gray-600">{loc.city}</td>
+                <td className="whitespace-nowrap px-4 py-3 align-middle font-medium text-gray-900">₹{loc.hourlyRate}/hr</td>
+                <td className="whitespace-nowrap px-4 py-3 align-middle">
                   <span className={`font-semibold ${c.available > 0 ? 'text-emerald-600' : 'text-red-600'}`}>{c.available}</span>
                   <span className="text-gray-400"> / {c.total}</span>
                 </td>
-                <td className="px-4 py-3.5">
-                  <span className="flex items-center gap-1 text-gray-700"><Star size={13} className="text-amber-500" /> {loc.rating}</span>
+                <td className="px-4 py-3 align-middle">
+                  <span className="flex items-center gap-1 whitespace-nowrap text-gray-700"><Star size={13} className="shrink-0 text-amber-500" /> {averageRating > 0 ? averageRating.toFixed(1) : '—'}</span>
+                  <span className="mt-0.5 block text-xs text-gray-400">{locationReviews.length} review{locationReviews.length === 1 ? '' : 's'}</span>
                 </td>
-                <td className="px-4 py-3.5"><Badge tone={loc.isOpen ? 'green' : 'grey'} dot>{loc.isOpen ? 'Active' : 'Inactive'}</Badge></td>
-                <td className="px-4 py-3.5">
-                  <div className="flex items-center gap-2">
-                    <Link to={`/admin/locations/${loc.id}/edit`} title="Edit" className="rounded-lg border border-gray-300 p-1.5 text-gray-600 hover:bg-gray-50">
+                <td className="px-4 py-3 align-middle"><Badge tone={loc.isOpen ? 'green' : 'grey'} dot>{loc.isOpen ? 'Active' : 'Inactive'}</Badge></td>
+                <td className="px-4 py-3 align-middle">
+                  <div className="flex items-center gap-1.5">
+                    <Link to={`/admin/locations/${loc.id}/edit`} title="Edit" aria-label={`Edit ${loc.name}`} className="rounded-lg border border-gray-300 p-1.5 text-gray-600 hover:bg-gray-50">
                       <Pencil size={14} />
                     </Link>
-                    <button onClick={() => toggle(loc.id, loc.isOpen)} title="Activate / deactivate" className="rounded-lg border border-gray-300 p-1.5 text-gray-600 hover:bg-gray-50">
+                    <button onClick={() => toggle(loc.id, loc.isOpen)} title="Activate / deactivate" aria-label={`${loc.isOpen ? 'Deactivate' : 'Activate'} ${loc.name}`} className="rounded-lg border border-gray-300 p-1.5 text-gray-600 hover:bg-gray-50">
                       <Power size={14} />
                     </button>
-                    <button onClick={() => remove(loc.id, loc.name)} title="Delete" className="rounded-lg border border-red-200 p-1.5 text-red-600 hover:bg-red-50">
+                    <button onClick={() => remove(loc.id, loc.name)} title="Delete" aria-label={`Delete ${loc.name}`} className="rounded-lg border border-red-200 p-1.5 text-red-600 hover:bg-red-50">
                       <Trash2 size={14} />
                     </button>
                   </div>

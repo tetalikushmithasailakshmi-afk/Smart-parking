@@ -110,10 +110,11 @@ export function EmptyState({ icon, title, message, action }: { icon: ReactNode; 
   );
 }
 
-export function Table({ head, children }: { head: string[]; children: ReactNode }) {
+export function Table({ head, children, columnWidths, className = '' }: { head: string[]; children: ReactNode; columnWidths?: string[]; className?: string }) {
   return (
     <div className="-mx-5 overflow-x-auto sm:-mx-6">
-      <table className="w-full min-w-[640px] text-left text-sm">
+      <table className={`w-full min-w-[640px] text-left text-sm ${className}`}>
+        {columnWidths && <colgroup>{columnWidths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>}
         <thead>
           <tr className="border-b border-gray-200">
             {head.map((h) => (
